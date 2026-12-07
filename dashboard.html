@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f5d34">
+<title>Painel do Confinamento · FBE</title>
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--verde:#2f5d34;--verde2:#3f7a45;--verde-cl:#e6f0e3;--fundo:#f4f3ee;--card:#fff;--txt:#1d2318;--sub:#69705f;--linha:#e2e0d6;
+--verm:#b3261e;--verm-cl:#fbe9e7;--amar:#a86b00;--amar-cl:#fff3d6;--azul:#1f5f99;--azul-cl:#e5eef7;--raio:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--verde);color:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;position:sticky;top:0;z-index:10}
+header h1{font-size:19px;margin:0;flex:1;min-width:200px}
+header h1 small{display:block;font-weight:400;font-size:12px;opacity:.8}
+header input,header button,header a{font:inherit;border:0;border-radius:10px;padding:8px 12px}
+header input{background:rgba(255,255,255,.95);color:var(--txt)}
+header button,header a{background:rgba(255,255,255,.15);color:#fff;cursor:pointer;text-decoration:none}
+main{max-width:1280px;margin:0 auto;padding:16px}
+.grid{display:grid;gap:12px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}
+.card{background:var(--card);border-radius:var(--raio);padding:14px 16px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.kpi .l{font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:.5px}
+.kpi .n{font-size:26px;font-weight:800;margin-top:2px}
+.kpi .s{font-size:12px;color:var(--sub)}
+.kpi .n.p{font-size:18px}
+h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+h2 .muted{font-weight:400}
+.muted{color:var(--sub);font-size:13px}
+.dois{grid-template-columns:2fr 1fr;margin-bottom:12px}
+@media(max-width:900px){.dois{grid-template-columns:1fr}}
+.reco{display:flex;flex-direction:column;gap:8px}
+.reco div{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;font-weight:600}
+.reco .a{background:var(--azul-cl);color:var(--azul)} .reco .m{background:var(--verde-cl);color:var(--verde)}
+.reco .d{background:var(--verm-cl);color:var(--verm)} .reco .x{background:#eeece4;color:var(--sub)}
+.reco b{font-size:20px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--sub);text-align:right;padding:8px 6px;border-bottom:2px solid var(--linha);white-space:nowrap;cursor:pointer;user-select:none}
+td{padding:8px 6px;border-bottom:1px solid var(--linha);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,th.e,td.e{text-align:left}
+tbody tr.clic{cursor:pointer} tbody tr.clic:hover{background:#f7f6f1}
+tr.sel{background:var(--verde-cl)!important}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;font-weight:700}
+.tag.a{background:var(--azul-cl);color:var(--azul)} .tag.m{background:var(--verde-cl);color:var(--verde)}
+.tag.d{background:var(--verm-cl);color:var(--verm)} .tag.x{background:#eeece4;color:var(--sub)}
+.tag.enc{background:#eeece4;color:var(--sub)} .tag.atv{background:var(--verde-cl);color:var(--verde)}
+.lotebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+select{font:inherit;padding:8px 10px;border-radius:10px;border:2px solid var(--linha);background:#fff;min-width:260px}
+.btn{font:inherit;border:0;border-radius:10px;padding:8px 14px;background:var(--verde-cl);color:var(--verde);font-weight:700;cursor:pointer}
+.resumo{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:12px}
+.graf{grid-template-columns:1fr 1fr;margin-bottom:12px}
+@media(max-width:900px){.graf{grid-template-columns:1fr}}
+.cv{position:relative;height:260px}
+.carreg{text-align:center;padding:60px 10px;color:var(--sub)}
+.erro{background:var(--verm-cl);color:var(--verm);padding:12px;border-radius:10px;margin-bottom:12px}
+section{margin-bottom:22px}
+.sectit{font-size:13px;font-weight:800;color:var(--sub);text-transform:uppercase;letter-spacing:.6px;margin:20px 2px 10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Painel do Confinamento<small id="sub">Fazenda Boa Esperança</small></h1>
+  <label style="font-size:13px">Dia <input type="date" id="fData"></label>
+  <button id="bAtual">Atualizar</button>
+  <a href="./">Abrir app</a>
+</header>
+<main>
+  <div id="erro" class="erro" style="display:none"></div>
+  <div id="carreg" class="carreg">Carregando dados da planilha…</div>
+  <div id="conteudo" style="display:none">
+
+  <section>
+    <div class="grid kpis" id="kpis"></div>
+    <div class="grid dois">
+      <div class="card"><h2>Consumo total e cabeças <span class="muted">· últimos 45 dias</span></h2><div class="cv"><canvas id="gTotal"></canvas></div></div>
+      <div class="card"><h2>Leitura de cocho <span class="muted" id="recoDia"></span></h2><div class="reco" id="reco"></div>
+        <p class="muted" style="margin:10px 0 0">Nota 0 = aumentar · 0,5 = manter · acima de 0,5 = diminuir</p></div>
+    </div>
+    <div class="card">
+      <h2>Lotes no dia <span class="muted" id="tabDia"></span></h2>
+      <div class="tw"><table id="tab"></table></div>
+      <p class="muted" style="margin:8px 0 0">Toque num lote para ver o histórico completo. MS = matéria seca; % PV = consumo de MS sobre o peso projetado.</p>
+    </div>
+  </section>
+
+  <div class="sectit">Histórico do lote</div>
+  <section id="secLote">
+    <div class="lotebar">
+      <select id="fLote"></select>
+      <span id="loteStatus"></span>
+      <button class="btn" id="bCsv">Baixar planilha do lote (CSV)</button>
+    </div>
+    <div class="grid resumo" id="resumo"></div>
+    <div class="grid graf">
+      <div class="card"><h2>Consumo por cabeça (kg/dia)</h2><div class="cv"><canvas id="gCab"></canvas></div></div>
+      <div class="card"><h2>Consumo de MS em % do peso vivo</h2><div class="cv"><canvas id="gPV"></canvas></div></div>
+      <div class="card"><h2>Notas de sobra de cocho</h2><div class="cv"><canvas id="gNota"></canvas></div></div>
+      <div class="card"><h2>Cabeças e peso projetado</h2><div class="cv"><canvas id="gPeso"></canvas></div></div>
+    </div>
+    <div class="card"><h2>Dia a dia</h2><div class="tw" style="max-height:480px;overflow:auto"><table id="tabLote"></table></div></div>
+  </section>
+
+  <div class="sectit">Ingredientes carregados no vagão</div>
+  <section>
+    <div class="card"><h2>Kg por ingrediente por dia <span class="muted">· a partir das cargas lançadas no app</span></h2>
+      <div class="cv" id="cvIng"><canvas id="gIng"></canvas></div></div>
+  </section>
+  </div>
+</main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbzIQcO6sjccJLRKN2TMwNHrM6T8niQLBtSlMPrPESr_X6V-eejJD2MKIavO4uLPecUH/exec';
+const $ = id => document.getElementById(id);
+const nf = (v, d = 0) => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 2) => v == null || isNaN(v) ? '–' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%';
+const dBR = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(2, 4) : '–';
+const dCurto = s => s.slice(8, 10) + '/' + s.slice(5, 7);
+const addDia = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
+const difDias = (a, b) => Math.round((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 864e5);
+const reco = n => n == null ? ['x', 'sem leitura'] : n === 0 ? ['a', 'aumentar'] : n === 0.5 ? ['m', 'manter'] : ['d', 'diminuir'];
+const CORES = ['#2f5d34', '#1f5f99', '#a86b00', '#b3261e', '#6b4fa0', '#2a8c8c', '#8a6d3b', '#5c6b73'];
+let D = null, linhas = [], lotes = {}, graficos = {}, ordem = { col: 'ordem', asc: true }, loteSel = null;
+
+async function carregar() {
+  $('erro').style.display = 'none';
+  try {
+    const r = await fetch(API + '?action=dashboard');
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.erro || 'Erro no servidor');
+    D = j; preparar();
+    if (!$('fData').value) $('fData').value = D.hist.some(x => x[0] === addDia(D.hoje, -1)) ? addDia(D.hoje, -1) : D.hoje;
+    $('fData').max = D.hoje;
+    $('carreg').style.display = 'none'; $('conteudo').style.display = '';
+    if (D.fazenda) $('sub').textContent = D.fazenda + ' · atualizado ' + new Date().toLocaleTimeString('pt-BR').slice(0, 5);
+    montarSelect(); render();
+  } catch (e) {
+    $('carreg').style.display = 'none';
+    $('erro').style.display = ''; $('erro').textContent = 'Não foi possível carregar: ' + e.message;
+  }
+}
+
+function preparar() {
+  const ordemCurral = {}; D.currais.forEach(c => ordemCurral[c.curral] = c.ordem);
+  linhas = D.hist.map(r => {
+    const o = {}; D.campos.forEach((c, i) => o[c] = r[i]);
+    o.key = o.curral + '|' + o.entrada;
+    o.dias = o.entrada ? difDias(o.data, o.entrada) + 1 : null;
+    o.msKg = o.kgMO * (o.ms || 0) / 100;
+    o.moCab = o.cab ? o.kgMO / o.cab : null;
+    o.msCab = o.cab ? o.msKg / o.cab : null;
+    o.pv = o.msCab != null && o.pesoProj ? o.msCab / o.pesoProj : null;
+    o.ordem = ordemCurral[o.curral] ?? 99;
+    return o;
+  }).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.ordem - b.ordem);
+  lotes = {};
+  linhas.forEach(o => { (lotes[o.key] = lotes[o.key] || { key: o.key, curral: o.curral, entrada: o.entrada, dias: [] }).dias.push(o); });
+  const atual = {}; D.currais.forEach(c => { if (c.ativo && c.cab > 0) atual[c.curral + '|' + (c.entrada || '')] = c; });
+  Object.values(lotes).forEach(l => {
+    const ds = l.dias;
+    ds.forEach((o, i) => {   // média de 7 dias do % PV
+      const jan = ds.slice(Math.max(0, i - 6), i + 1).filter(x => x.pv != null && x.kgMO > 0);
+      o.pv7 = jan.length ? jan.reduce((s, x) => s + x.pv, 0) / jan.length : null;
+    });
+    const com = ds.filter(o => o.cab > 0);
+    l.inicio = (com[0] || ds[0]).data; l.fim = ds[ds.length - 1].data;
+    l.ativo = !!atual[l.key];
+    l.nome = l.curral + ' · entrada ' + dBR(l.entrada);
+    l.cabIni = (com[0] || {}).cab || 0; l.cabFim = (com[com.length - 1] || {}).cab || 0;
+  });
+}
+
+function montarSelect() {
+  const ls = Object.values(lotes).sort((a, b) => a.ativo !== b.ativo ? (a.ativo ? -1 : 1) : a.ativo ? (a.dias[0].ordem - b.dias[0].ordem) : (a.fim < b.fim ? 1 : -1));
+  const og = (t, arr) => arr.length ? `<optgroup label="${t}">` + arr.map(l => `<option value="${l.key}">${l.nome}${l.ativo ? '' : ' (até ' + dBR(l.fim) + ')'}</option>`).join('') + '</optgroup>' : '';
+  $('fLote').innerHTML = og('Lotes ativos', ls.filter(l => l.ativo)) + og('Lotes encerrados', ls.filter(l => !l.ativo));
+  if (!loteSel || !lotes[loteSel]) loteSel = (ls[0] || {}).key;
+  $('fLote').value = loteSel;
+}
+
+function kpi(l, n, s) { return `<div class="card kpi"><div class="l">${l}</div><div class="n${String(n).length > 12 ? ' p' : ''}">${n}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`; }
+
+function render() {
+  const dia = $('fData').value;
+  const doDia = linhas.filter(o => o.data === dia && (o.cab > 0 || o.kgMO > 0));
+  const cab = doDia.reduce((s, o) => s + (o.cab || 0), 0);
+  const mo = doDia.reduce((s, o) => s + o.kgMO, 0), ms = doDia.reduce((s, o) => s + o.msKg, 0);
+  const comPV = doDia.filter(o => o.pv != null && o.kgMO > 0);
+  const pvMed = comPV.length ? comPV.reduce((s, o) => s + o.pv * o.cab, 0) / comPV.reduce((s, o) => s + o.cab, 0) : null;
+  const parcial = dia === D.hoje ? 'parcial (dia em andamento)' : '';
+  $('kpis').innerHTML = kpi('Animais', nf(cab), doDia.filter(o => o.cab > 0).length + ' lotes com animais')
+    + kpi('Consumo MO', nf(mo) + ' kg', parcial || 'matéria original no dia')
+    + kpi('MO por cabeça', cab ? nf(mo / cab, 2) : '–', 'kg/cab/dia')
+    + kpi('MS por cabeça', cab ? nf(ms / cab, 2) : '–', 'kg/cab/dia')
+    + kpi('Consumo % PV', pct(pvMed), 'média ponderada pelas cabeças');
+  // leitura de cocho
+  const cont = { a: 0, m: 0, d: 0, x: 0 };
+  doDia.filter(o => o.cab > 0).forEach(o => cont[reco(o.nota)[0]]++);
+  const tot = Object.values(cont).reduce((a, b) => a + b, 0) || 1;
+  $('recoDia').textContent = '· trato de ' + dBR(dia);
+  $('reco').innerHTML = [['a', 'Aumentar (nota 0)'], ['m', 'Manter (nota 0,5)'], ['d', 'Diminuir (acima de 0,5)'], ['x', 'Sem leitura']]
+    .map(([k, t]) => `<div class="${k}"><span>${t}</span><span><b>${cont[k]}</b> <small>${Math.round(cont[k] / tot * 100)}%</small></span></div>`).join('');
+  renderTabela(doDia, dia);
+  renderTotal(dia);
+  renderLote();
+  renderIng();
+}
+
+function renderTabela(doDia, dia) {
+  $('tabDia').textContent = '· ' + dBR(dia);
+  const cols = [['curral', 'Curral', 'e'], ['entrada', 'Entrada', 'e'], ['dias', 'Dias'], ['cab', 'Cab.'], ['dieta', 'Dieta', 'e'], ['pesoProj', 'Peso proj.'],
+    ['kgMO', 'MO kg'], ['msKg', 'MS kg'], ['moCab', 'MO/cab'], ['msCab', 'MS/cab'], ['pv', '% PV'], ['pv7', '% PV 7d'], ['nota', 'Sobra']];
+  const rs = doDia.slice().sort((a, b) => { const x = a[ordem.col], y = b[ordem.col]; const r = x == null ? 1 : y == null ? -1 : x < y ? -1 : x > y ? 1 : 0; return ordem.asc ? r : -r; });
+  const fmt = (c, o) => c === 'entrada' ? dBR(o.entrada) : c === 'curral' || c === 'dieta' ? o[c] : c === 'pv' || c === 'pv7' ? pct(o[c])
+    : c === 'nota' ? (o.nota == null ? '<span class="tag x">–</span>' : `<span class="tag ${reco(o.nota)[0]}">${nf(o.nota, 1)} · ${reco(o.nota)[1]}</span>`)
+    : c === 'moCab' || c === 'msCab' ? nf(o[c], 2) : c === 'pesoProj' ? nf(o[c], 0) : c === 'msKg' ? nf(o[c], 0) : nf(o[c]);
+  const tc = { cab: 0, kgMO: 0, msKg: 0 }; rs.forEach(o => { tc.cab += o.cab || 0; tc.kgMO += o.kgMO; tc.msKg += o.msKg; });
+  $('tab').innerHTML = '<thead><tr>' + cols.map(([c, t, e]) => `<th class="${e || ''}" data-c="${c}">${t}${ordem.col === c ? (ordem.asc ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr></thead><tbody>'
+    + rs.map(o => `<tr class="clic ${o.key === loteSel ? 'sel' : ''}" data-k="${o.key}">` + cols.map(([c, , e]) => `<td class="${e || ''}">${c === 'curral' ? '<b>' + o.curral + '</b>' : fmt(c, o)}</td>`).join('') + '</tr>').join('')
+    + `</tbody><tfoot><tr><td><b>Total</b></td><td></td><td></td><td><b>${nf(tc.cab)}</b></td><td></td><td></td><td><b>${nf(tc.kgMO)}</b></td><td><b>${nf(tc.msKg)}</b></td>`
+    + `<td><b>${tc.cab ? nf(tc.kgMO / tc.cab, 2) : '–'}</b></td><td><b>${tc.cab ? nf(tc.msKg / tc.cab, 2) : '–'}</b></td><td></td><td></td><td></td></tr></tfoot>`;
+  $('tab').querySelectorAll('th').forEach(th => th.onclick = () => { const c = th.dataset.c; ordem = { col: c, asc: ordem.col === c ? !ordem.asc : true }; renderTabela(doDia, dia); });
+  $('tab').querySelectorAll('tr.clic').forEach(tr => tr.onclick = () => { loteSel = tr.dataset.k; $('fLote').value = loteSel; renderTabela(doDia, dia); renderLote(); $('secLote').scrollIntoView({ behavior: 'smooth' }); });
+}
+
+function grafico(id, cfg) {
+  if (graficos[id]) graficos[id].destroy();
+  cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { labels: { boxWidth: 12, font: { size: 12 } } } } }, cfg.options || {});
+  graficos[id] = new Chart($(id), cfg);
+}
+
+function renderTotal(dia) {
+  const dias = []; for (let i = 44; i >= 0; i--) dias.push(addDia(dia, -i));
+  const mo = dias.map(d => linhas.filter(o => o.data === d).reduce((s, o) => s + o.kgMO, 0));
+  const cab = dias.map(d => linhas.filter(o => o.data === d).reduce((s, o) => s + (o.cab || 0), 0));
+  grafico('gTotal', { data: { labels: dias.map(dCurto), datasets: [
+    { type: 'bar', label: 'MO total (kg)', data: mo, backgroundColor: dias.map(d => d === dia ? '#a86b00' : '#3f7a45'), yAxisID: 'y' },
+    { type: 'line', label: 'Cabeças', data: cab, borderColor: '#1f5f99', backgroundColor: '#1f5f99', pointRadius: 0, tension: .2, yAxisID: 'y1' }] },
+    options: { scales: { y: { beginAtZero: true, title: { display: true, text: 'kg' } }, y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'cabeças' } } } } });
+}
+
+function renderLote() {
+  const l = lotes[loteSel]; if (!l) return;
+  $('loteStatus').innerHTML = l.ativo ? '<span class="tag atv">ATIVO</span>' : `<span class="tag enc">ENCERRADO em ${dBR(l.fim)}</span>`;
+  const ds = l.dias, com = ds.filter(o => o.cab > 0 && o.kgMO > 0);
+  const totMO = ds.reduce((s, o) => s + o.kgMO, 0), totMS = ds.reduce((s, o) => s + o.msKg, 0);
+  const cabDias = com.reduce((s, o) => s + o.cab, 0);
+  const pvs = com.filter(o => o.pv != null);
+  const ult = ds[ds.length - 1];
+  const notas = ds.filter(o => o.nota != null);
+  $('resumo').innerHTML = kpi('Período', dBR(l.inicio) + ' a ' + dBR(l.fim), (ult.dias || ds.length) + ' dias de cocho')
+    + kpi('Cabeças', nf(l.cabIni) + ' → ' + nf(l.cabFim), 'início → última')
+    + kpi('Peso', nf(ds[0].pesoEntrada || ds[0].pesoProj, 0) + ' → ' + nf(ult.pesoProj, 0), 'entrada → projetado (kg)')
+    + kpi('Consumo total', nf(totMO) + ' kg', 'MO · ' + nf(totMS) + ' kg de MS')
+    + kpi('Média MO/cab', cabDias ? nf(com.reduce((s, o) => s + o.kgMO, 0) / cabDias, 2) : '–', 'kg/cab/dia')
+    + kpi('Média MS/cab', cabDias ? nf(com.reduce((s, o) => s + o.msKg, 0) / cabDias, 2) : '–', 'kg/cab/dia')
+    + kpi('Média % PV', pvs.length ? pct(pvs.reduce((s, o) => s + o.pv, 0) / pvs.length) : '–', 'consumo de MS')
+    + kpi('Sobra média', notas.length ? nf(notas.reduce((s, o) => s + o.nota, 0) / notas.length, 2) : '–', notas.length + ' leituras');
+  const lab = ds.map(o => dCurto(o.data));
+  grafico('gCab', { type: 'line', data: { labels: lab, datasets: [
+    { label: 'MO kg/cab', data: ds.map(o => o.moCab), borderColor: '#2f5d34', backgroundColor: '#2f5d34', pointRadius: 0, tension: .2, spanGaps: true },
+    { label: 'MS kg/cab', data: ds.map(o => o.msCab), borderColor: '#a86b00', backgroundColor: '#a86b00', pointRadius: 0, tension: .2, spanGaps: true }] },
+    options: { scales: { y: { beginAtZero: true } } } });
+  grafico('gPV', { type: 'line', data: { labels: lab, datasets: [
+    { label: '% PV no dia', data: ds.map(o => o.pv == null ? null : o.pv * 100), borderColor: '#9bb79a', backgroundColor: '#9bb79a', pointRadius: 0, tension: .2, spanGaps: true },
+    { label: 'Média 7 dias', data: ds.map(o => o.pv7 == null ? null : o.pv7 * 100), borderColor: '#1f5f99', backgroundColor: '#1f5f99', pointRadius: 0, borderWidth: 2.5, tension: .3, spanGaps: true }] },
+    options: { scales: { y: { ticks: { callback: v => v.toLocaleString('pt-BR') + '%' } } } } });
+  grafico('gNota', { type: 'bar', data: { labels: lab, datasets: [
+    { label: 'Nota de sobra', data: ds.map(o => o.nota), backgroundColor: ds.map(o => o.nota == null ? '#ccc' : o.nota === 0 ? '#1f5f99' : o.nota === 0.5 ? '#3f7a45' : '#b3261e') }] },
+    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 5, ticks: { stepSize: .5 } } } } });
+  grafico('gPeso', { data: { labels: lab, datasets: [
+    { type: 'line', label: 'Peso projetado (kg)', data: ds.map(o => o.pesoProj || null), borderColor: '#6b4fa0', backgroundColor: '#6b4fa0', pointRadius: 0, yAxisID: 'y', spanGaps: true },
+    { type: 'bar', label: 'Cabeças', data: ds.map(o => o.cab), backgroundColor: 'rgba(63,122,69,.25)', yAxisID: 'y1' }] },
+    options: { scales: { y: { title: { display: true, text: 'kg' } }, y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } } } } });
+  const cols = ['Data', 'Dias', 'Cab.', 'Dieta', 'Peso proj.', 'MO kg', 'MS kg', 'MO/cab', 'MS/cab', '% PV', '% PV 7d', 'Sobra', 'Origem'];
+  $('tabLote').innerHTML = '<thead><tr>' + cols.map((c, i) => `<th class="${i === 0 || i === 3 ? 'e' : ''}">${c}</th>`).join('') + '</tr></thead><tbody>'
+    + ds.slice().reverse().map(o => `<tr><td class="e">${dBR(o.data)}</td><td>${nf(o.dias)}</td><td>${nf(o.cab)}</td><td class="e">${o.dieta}</td><td>${nf(o.pesoProj, 1)}</td>`
+      + `<td>${nf(o.kgMO)}</td><td>${nf(o.msKg, 1)}</td><td>${nf(o.moCab, 2)}</td><td>${nf(o.msCab, 2)}</td><td>${pct(o.pv)}</td><td>${pct(o.pv7)}</td>`
+      + `<td>${o.nota == null ? '–' : `<span class="tag ${reco(o.nota)[0]}">${nf(o.nota, 1)}</span>`}</td><td class="muted">${o.data >= D.inicioApp ? 'app' : 'planilha'}</td></tr>`).join('') + '</tbody>';
+}
+
+function renderIng() {
+  const dias = [...new Set(D.cargas.map(c => c[0]))].sort().slice(-30);
+  const ings = [...new Set(D.cargas.map(c => c[2]))];
+  if (!dias.length) { $('cvIng').innerHTML = '<div class="carreg" style="padding:40px">Ainda não há cargas com ingredientes lançadas no app.</div>'; return; }
+  if (!$('gIng')) $('cvIng').innerHTML = '<canvas id="gIng"></canvas>';
+  grafico('gIng', { type: 'bar', data: { labels: dias.map(dCurto), datasets: ings.map((ing, i) => ({ label: ing, backgroundColor: CORES[i % CORES.length],
+    data: dias.map(d => D.cargas.filter(c => c[0] === d && c[2] === ing).reduce((s, c) => s + c[3], 0)) })) },
+    options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: 'kg' } } } } });
+}
+
+function baixarCSV() {
+  const l = lotes[loteSel]; if (!l) return;
+  const cab = ['Data', 'Curral', 'Entrada', 'Dias', 'Cabecas', 'Dieta', 'MS %', 'Peso entrada', 'GPD', 'Peso projetado', 'MO kg', 'MS kg', 'MO kg/cab', 'MS kg/cab', 'Consumo % PV', 'Media 7d % PV', 'Nota sobra'];
+  const f = v => v == null || v === '' ? '' : typeof v === 'number' ? String(Math.round(v * 10000) / 10000).replace('.', ',') : v;
+  const rows = l.dias.map(o => [dBR(o.data), o.curral, dBR(o.entrada), o.dias, o.cab, o.dieta, o.ms, o.pesoEntrada, o.gpd, o.pesoProj, o.kgMO, o.msKg, o.moCab, o.msCab,
+    o.pv == null ? '' : o.pv * 100, o.pv7 == null ? '' : o.pv7 * 100, o.nota].map(f).join(';'));
+  const blob = new Blob(['﻿' + cab.join(';') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'lote_' + l.curral + '_' + l.entrada + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+$('fData').onchange = render;
+$('fLote').onchange = () => { loteSel = $('fLote').value; render(); };
+$('bAtual').onclick = () => { $('carreg').style.display = ''; $('conteudo').style.display = 'none'; carregar(); };
+$('bCsv').onclick = baixarCSV;
+carregar();
+</script>
+</body>
+</html>
