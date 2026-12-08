@@ -8,7 +8,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="planilha.js"></script>
 <style>
 :root{--verde:#2f5d34;--verde2:#3f7a45;--verde-cl:#e6f0e3;--fundo:#f4f3ee;--card:#fff;--txt:#1d2318;--sub:#69705f;--linha:#e2e0d6;
 --verm:#b3261e;--verm-cl:#fbe9e7;--amar:#a86b00;--amar-cl:#fff3d6;--azul:#1f5f99;--azul-cl:#e5eef7;--raio:14px}
@@ -68,7 +69,7 @@ section{margin-bottom:22px}
   <h1>Painel do Confinamento<small id="sub">Fazenda Boa Esperança</small></h1>
   <label style="font-size:13px">Dia <input type="date" id="fData"></label>
   <button id="bAtual">Atualizar</button>
-  <span class="xls"><label style="font-size:13px">Excel do trato de <input type="date" id="fXls"></label><button id="bXls">Baixar Excel</button></span>
+  <span class="xls"><button id="bXls" title="Planilha CONFINAMENTO_FBE completa, atualizada com o app">Baixar planilha Excel</button><input type="file" id="fModelo" accept=".xlsx" hidden></span>
   <a href="conferencia.html">Multbovinos</a>
   <a href="./">Abrir app</a>
 </header>
@@ -137,7 +138,6 @@ async function carregar() {
     D = j; preparar();
     if (!$('fData').value) $('fData').value = D.hist.some(x => x[0] === addDia(D.hoje, -1)) ? addDia(D.hoje, -1) : D.hoje;
     $('fData').max = D.hoje;
-    if (!$('fXls').value) $('fXls').value = D.hoje;
     $('carreg').style.display = 'none'; $('conteudo').style.display = '';
     if (D.fazenda) $('sub').textContent = D.fazenda + ' · atualizado ' + new Date().toLocaleTimeString('pt-BR').slice(0, 5);
     montarSelect(); render();
@@ -309,69 +309,46 @@ function baixarCSV() {
 }
 
 
-/* ======== EXCEL DO DIA ======== */
-const nomeAba = c => (c === 'ADAPTAÇÃO' ? 'Adaptação' : c).slice(0, 31);
-const dataXl = s => s ? new Date(s + 'T12:00:00') : null;
-const r2 = (v, d = 2) => v == null || isNaN(v) ? null : Math.round(v * 10 ** d) / 10 ** d;
-function abaDeLinhas(linhasAoa, larguras) {
-  const ws = XLSX.utils.aoa_to_sheet(linhasAoa, { cellDates: true, dateNF: 'dd/mm/yyyy' });
-  if (larguras) ws['!cols'] = larguras.map(w => ({ wch: w }));
-  return ws;
+/* ======== PLANILHA CONFINAMENTO_FBE (mesmo arquivo de antes, atualizado com o app) ======== */
+async function bytesModelo() {
+  for (const nome of ['modelo.xlsx', 'CONFINAMENTO_FBE of.xlsx', 'CONFINAMENTO_FBE.xlsx']) {
+    try { const r = await fetch(encodeURIComponent(nome), { cache: 'no-cache' }); if (r.ok) return await r.arrayBuffer(); } catch (e) {}
+  }
+  alert('Escolha a planilha CONFINAMENTO_FBE (a última versão que você usava). Ela serve de modelo e é completada com os dados do app.');
+  return await new Promise((ok, erro) => {
+    const inp = $('fModelo'); inp.value = '';
+    inp.onchange = () => inp.files[0] ? inp.files[0].arrayBuffer().then(ok, erro) : erro(new Error('Nenhum arquivo escolhido'));
+    inp.click();
+  });
 }
 async function gerarExcel() {
-  const dTrato = $('fXls').value || D.hoje, dLeit = addDia(dTrato, -1);
-  $('bXls').disabled = true; $('bXls').textContent = 'Gerando…';
+  const bt = $('bXls'), txt = bt.textContent;
+  bt.disabled = true; bt.textContent = 'Preparando…';
   try {
-    const dia = await (await fetch(API + '?action=dia&data=' + dTrato)).json();
-    if (!dia.ok) throw new Error(dia.erro || 'Erro no servidor');
-    const wb = XLSX.utils.book_new();
-    // 1) Trato do dia
-    const t = [['TRATO DO DIA — ' + dBR(dTrato)], ['Base = último trato de cada curral. Sugerido = base × (1 + ajuste da nota de sobra). Meta = sugerido ou o valor fixado pelo gerente.'], [],
-      ['Curral', 'Lote (entrada)', 'Dieta', 'Cabeças', 'Data base', 'Trato base (kg MO)', 'Nota sobra', 'Ajuste (%)', 'Sugerido (kg MO)', 'Meta fixada (kg)', 'META DO DIA (kg MO)', 'Meta kg/cab', 'Já distribuído (kg)', 'Falta (kg)']];
-    const vis = dia.currais.filter(c => c.ativo || c.meta || c.caiu);
-    vis.forEach(c => t.push([c.curral, c.entrada ? dBR(c.entrada) : '', c.dieta, c.cab, dataXl(c.dataBase), c.base || null, c.nota, c.ajuste == null ? null : r2(c.ajuste * 100, 1),
-      c.sugerido || null, c.manual ?? null, c.meta, c.cab ? r2(c.meta / c.cab) : null, c.caiu, c.falta]));
-    t.push([], ['TOTAL POR DIETA'], ['Dieta', 'Currais', 'Cabeças', 'Meta (kg MO)', 'Já distribuído', 'Falta', 'Cargas p/ completar']);
-    Object.values(dia.dietas).forEach(x => t.push([x.dieta, x.currais, x.cab, x.meta, x.caiu, x.falta, x.cargas]));
-    t.push(['TOTAL', '', vis.reduce((s, c) => s + c.cab, 0), dia.total.meta, dia.total.caiu, dia.total.falta]);
-    XLSX.utils.book_append_sheet(wb, abaDeLinhas(t, [12, 14, 8, 9, 11, 14, 10, 8, 14, 13, 16, 11, 14, 10]), 'Trato do dia');
-    // 2) Dashboard da última leitura
-    const doDia = linhas.filter(o => o.data === dLeit && (o.cab > 0 || o.kgMO > 0)).sort((a, b) => a.ordem - b.ordem);
-    const cab = doDia.reduce((s, o) => s + (o.cab || 0), 0), mo = doDia.reduce((s, o) => s + o.kgMO, 0), ms = doDia.reduce((s, o) => s + o.msKg, 0);
-    const comPV = doDia.filter(o => o.pv != null && o.kgMO > 0);
-    const pvMed = comPV.length ? comPV.reduce((s, o) => s + o.pv * o.cab, 0) / comPV.reduce((s, o) => s + o.cab, 0) : null;
-    const cont = { a: 0, m: 0, d: 0, x: 0 }; doDia.filter(o => o.cab > 0).forEach(o => cont[reco(o.nota)[0]]++);
-    const dsh = [['PAINEL DE LOTES — CONFINAMENTO · dia ' + dBR(dLeit)], [],
-      ['Total de animais', cab, '', 'Consumo MO total (kg)', mo, '', 'MO kg/cab', r2(cab ? mo / cab : null), '', 'MS kg/cab', r2(cab ? ms / cab : null), '', 'Consumo % PV', r2(pvMed == null ? null : pvMed * 100, 3)],
-      ['Aumentar (nota 0)', cont.a, '', 'Manter (nota 0,5)', cont.m, '', 'Diminuir (acima de 0,5)', cont.d, '', 'Sem leitura', cont.x], [],
-      ['Curral', 'Cabeças', 'Último fornecimento', 'Data de entrada', 'Dieta', 'Dias', 'Peso proj. (kg)', 'MO total (kg)', 'MS total (kg)', 'MO (kg/cab/dia)', 'MS (kg/cab/dia)', 'Consumo (% PV)', 'Média 7 dias (% PV)', 'Sobra de cocho', 'Recomendação']];
-    doDia.forEach(o => dsh.push([o.curral, o.cab, dataXl(o.data), dataXl(o.entrada), o.dieta, o.dias, r2(o.pesoProj), o.kgMO, r2(o.msKg), r2(o.moCab), r2(o.msCab),
-      r2(o.pv == null ? null : o.pv * 100, 3), r2(o.pv7 == null ? null : o.pv7 * 100, 3), o.nota, reco(o.nota)[1]]));
-    dsh.push(['TOTAL', cab, '', '', '', '', '', mo, r2(ms), r2(cab ? mo / cab : null), r2(cab ? ms / cab : null)]);
-    XLSX.utils.book_append_sheet(wb, abaDeLinhas(dsh, [12, 9, 14, 13, 8, 6, 12, 12, 12, 13, 13, 12, 14, 12, 12]), 'Dashboard');
-    // 3) Uma aba por curral, no formato da planilha antiga
-    const porCurral = {};
-    linhas.filter(o => o.data <= dTrato).forEach(o => (porCurral[o.curral] = porCurral[o.curral] || []).push(o));
-    const ordemC = Object.keys(porCurral).sort((a, b) => (porCurral[a][0].ordem - porCurral[b][0].ordem) || (a < b ? -1 : 1));
-    ordemC.forEach(c => {
-      const rs = porCurral[c].slice().sort((a, b) => a.data < b.data ? -1 : 1);
-      const aoa = [['Lote', 'Data Fornecimento', 'Cabeças', 'Data entrada', 'Peso Entrada', 'GPD Projetado', 'Dieta', 'ms da dieta', 'Dias', 'Peso Projetado',
-        'Consumo em kg MO', 'Consumo em kg MS', 'Consumo Diário MS/cab', 'Consumo % do PV', 'média dos últimos 7 dias', 'Sobra de Cocho']];
-      rs.forEach(o => aoa.push([o.lote, dataXl(o.data), o.cab, dataXl(o.entrada), o.pesoEntrada || null, o.gpd || null, o.dieta, o.ms || null, o.dias, r2(o.pesoProj),
-        o.kgMO, r2(o.msKg), r2(o.msCab), r2(o.pv, 5), r2(o.pv7, 5), o.nota]));
-      XLSX.utils.book_append_sheet(wb, abaDeLinhas(aoa, [10, 16, 9, 13, 12, 12, 8, 10, 6, 14, 15, 15, 18, 15, 20, 14]), nomeAba(c));
-    });
-    // 4) Ingredientes carregados
-    const ing = [['Data', 'Dieta', 'Ingrediente', 'kg']];
-    D.cargas.slice().sort((a, b) => a[0] < b[0] ? 1 : -1).forEach(c => ing.push([dataXl(c[0]), c[1], c[2], c[3]]));
-    XLSX.utils.book_append_sheet(wb, abaDeLinhas(ing, [12, 8, 16, 10]), 'Ingredientes');
-    XLSX.writeFile(wb, 'CONFINAMENTO_FBE_' + dTrato + '.xlsx', { compression: true });
-  } catch (e) { alert('Não foi possível gerar o Excel: ' + e.message); }
-  finally { $('bXls').disabled = false; $('bXls').textContent = 'Baixar Excel'; }
+    const modelo = await bytesModelo();
+    const hist = D.hist.map(r => { const o = {}; D.campos.forEach((c, i) => o[c] = r[i]); return o; });
+    const obterDias = async datas => {
+      const out = [];
+      for (const d of datas) {
+        bt.textContent = 'Buscando ' + dBR(d) + '…';
+        const j = await (await fetch(API + '?action=dia&data=' + d)).json();
+        if (j.ok === false) throw new Error(j.erro || 'erro ao buscar ' + d);
+        out.push({ data: d, cargas: j.cargasDia || [],
+          currais: j.currais.map(c => ({ curral: c.curral, dieta: c.dieta, cab: c.cab, lancamentos: (c.lancamentos || []).map(l => ({ kg: l.kg, hora: l.hora })) })) });
+      }
+      return out;
+    };
+    bt.textContent = 'Montando planilha…';
+    const r = await PlanilhaFBE.gerar(JSZip, modelo, { hoje: D.hoje, hist, ms: D.ms || {}, obterDias });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(r.blob); a.download = 'CONFINAMENTO_FBE_' + D.hoje + '.xlsx';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    if (r.avisos.length) alert('Planilha gerada com avisos:\n- ' + [...new Set(r.avisos)].slice(0, 12).join('\n- '));
+  } catch (e) { alert('Não foi possível gerar a planilha: ' + e.message); }
+  finally { bt.disabled = false; bt.textContent = txt; }
 }
-
 $('bXls').onclick = gerarExcel;
-if (location.hash === '#excel') setTimeout(() => $('fXls').scrollIntoView(), 50);
+if (location.hash === '#excel') setTimeout(() => $('bXls').focus(), 50);
 $('fData').onchange = render;
 $('fLote').onchange = () => { loteSel = $('fLote').value; render(); };
 $('bAtual').onclick = () => { $('carreg').style.display = ''; $('conteudo').style.display = 'none'; carregar(); };
