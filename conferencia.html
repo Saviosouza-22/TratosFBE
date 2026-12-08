@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f5d34">
+<title>Conferência Multbovinos · FBE</title>
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--verde:#2f5d34;--verde-cl:#e6f0e3;--fundo:#f4f3ee;--card:#fff;--txt:#1d2318;--sub:#69705f;--linha:#e2e0d6;
+--verm:#b3261e;--verm-cl:#fbe9e7;--azul:#1f5f99;--azul-cl:#e5eef7;--amar:#a86b00;--amar-cl:#fff3d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--verde);color:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;position:sticky;top:0;z-index:10}
+header h1{font-size:19px;margin:0;flex:1;min-width:200px}
+header h1 small{display:block;font-weight:400;font-size:12px;opacity:.8}
+header input,header button,header a{font:inherit;border:0;border-radius:10px;padding:8px 12px}
+header input{background:#fff;color:var(--txt)}
+header button,header a{background:rgba(255,255,255,.15);color:#fff;cursor:pointer;text-decoration:none}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.kpi .l{font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:.5px}
+.kpi .n{font-size:24px;font-weight:800}
+.kpi .s{font-size:12px;color:var(--sub)}
+h2{font-size:15px;margin:0 0 6px}
+.muted{color:var(--sub);font-size:13px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--sub);text-align:right;padding:8px 6px;border-bottom:2px solid var(--linha);white-space:nowrap}
+td{padding:9px 6px;border-bottom:1px solid var(--linha);text-align:right;white-space:nowrap}
+th.e,td.e{text-align:left}
+td.big{font-size:18px;font-weight:800}
+tr.ok td{background:#f1f6ef;color:#7a8572}
+tr.ok td.big{text-decoration:line-through}
+tfoot td{font-weight:800;border-top:2px solid var(--linha)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--verde)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;font-weight:700}
+.tag.a{background:var(--azul-cl);color:var(--azul)} .tag.m{background:var(--verde-cl);color:var(--verde)}
+.tag.d{background:var(--verm-cl);color:var(--verm)} .tag.x{background:#eeece4;color:var(--sub)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.btn{font:inherit;border:0;border-radius:10px;padding:8px 14px;background:var(--verde-cl);color:var(--verde);font-weight:700;cursor:pointer}
+.aviso{background:var(--amar-cl);color:var(--amar);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.carreg{text-align:center;padding:60px 10px;color:var(--sub)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;display:none}
+@media print{header,.btns,.noprint{display:none}body{background:#fff}.card{padding:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Conferência para o Multbovinos<small>Fazenda Boa Esperança · tratos e leitura de cocho do dia</small></h1>
+  <label style="font-size:13px">Trato do dia <input type="date" id="fData"></label>
+  <button id="bAtual">Atualizar</button>
+  <a href="dashboard.html">Painel</a>
+  <a href="./">Abrir app</a>
+</header>
+<main id="main"><div class="carreg">Carregando…</div></main>
+<div class="toast" id="toast"></div>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbzIQcO6sjccJLRKN2TMwNHrM6T8niQLBtSlMPrPESr_X6V-eejJD2MKIavO4uLPecUH/exec';
+const $ = id => document.getElementById(id);
+const dBR = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '–';
+const addDia = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
+const nf = (v, d = 0) => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const reco = n => n == null ? ['x', 'sem leitura'] : n === 0 ? ['a', 'aumentar'] : n === 0.5 ? ['m', 'manter'] : ['d', 'diminuir'];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let DASH = null, LINHAS = [], DATA = null;
+
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 1800); }
+const chave = d => 'conf_mb_' + d;
+function marcados(d) { try { return JSON.parse(localStorage.getItem(chave(d)) || '{}'); } catch (e) { return {}; } }
+function salvarMarcados(d, m) { try { localStorage.setItem(chave(d), JSON.stringify(m)); } catch (e) {} }
+
+async function carregar() {
+  const d = $('fData').value; DATA = d;
+  $('main').innerHTML = '<div class="carreg">Carregando…</div>';
+  try {
+    const [dash, dia] = await Promise.all([
+      DASH ? Promise.resolve(DASH) : fetch(API + '?action=dashboard').then(r => r.json()),
+      fetch(API + '?action=dia&data=' + d).then(r => r.json())
+    ]);
+    if (!dash.ok && dash.ok !== undefined) throw new Error(dash.erro || 'erro no painel');
+    if (dia.ok === false) throw new Error(dia.erro || 'erro no dia');
+    DASH = dash;
+    montar(d, dash, dia);
+  } catch (e) {
+    $('main').innerHTML = `<div class="card">Não foi possível carregar: ${esc(e.message)}. <button class="btn" onclick="carregar()">Tentar de novo</button></div>`;
+  }
+}
+
+function montar(d, dash, dia) {
+  const hist = {};
+  dash.hist.forEach(r => { const o = {}; dash.campos.forEach((c, i) => o[c] = r[i]); if (o.data === d) hist[o.curral] = o; });
+  const doApp = d >= dash.inicioApp;
+  LINHAS = dia.currais.map(c => {
+    const h = hist[c.curral] || {};
+    const lanc = c.lancamentos || [];
+    const kg = doApp ? c.caiu : (h.kgMO || 0);
+    return {
+      curral: c.curral, ordem: c.ordem, dieta: h.dieta || c.dieta, cab: h.cab ?? c.cab, entrada: h.entrada || c.entrada,
+      kg, nTratos: doApp ? lanc.length : (kg ? 1 : 0),
+      horas: lanc.map(l => l.hora).join(', '),
+      tratadores: [...new Set(lanc.map(l => l.tratador).filter(Boolean))].join(', '),
+      nota: h.nota ?? null
+    };
+  }).filter(o => o.kg > 0 || o.nota != null).sort((a, b) => a.ordem - b.ordem);
+
+  const m = marcados(d);
+  const tot = LINHAS.reduce((t, o) => (t.kg += o.kg, t.cab += o.cab || 0, t), { kg: 0, cab: 0 });
+  const semNota = LINHAS.filter(o => o.kg > 0 && o.nota == null).length;
+  const leitHoje = addDia(d, 1) > dash.hoje;
+  const porDieta = {};
+  LINHAS.forEach(o => { porDieta[o.dieta] = (porDieta[o.dieta] || 0) + o.kg; });
+
+  let h = `<div class="kpis">
+    <div class="card kpi"><div class="l">Trato de</div><div class="n">${dBR(d)}</div><div class="s">leitura de cocho em ${dBR(addDia(d, 1))}</div></div>
+    <div class="card kpi"><div class="l">Total distribuído</div><div class="n">${nf(tot.kg)} kg</div><div class="s">${Object.entries(porDieta).map(([k, v]) => k + ' ' + nf(v)).join(' · ')}</div></div>
+    <div class="card kpi"><div class="l">Currais</div><div class="n">${LINHAS.length}</div><div class="s">${nf(tot.cab)} cabeças</div></div>
+    <div class="card kpi"><div class="l">Lançados no Multbovinos</div><div class="n" id="kLanc">0 / ${LINHAS.length}</div><div class="s">marque cada curral ao lançar</div></div>
+  </div>`;
+  if (!doApp) h += `<div class="aviso">Dia anterior ao app (${dBR(dash.inicioApp)}): valores vindos da planilha antiga, sem horário nem tratador.</div>`;
+  if (semNota) h += `<div class="aviso">${semNota} curral(is) ainda sem nota de sobra${leitHoje ? ' — a leitura deste trato é feita amanhã' : ''}. Lance a sobra quando a leitura for feita.</div>`;
+  if (!LINHAS.length) h += `<div class="card">Nenhum trato lançado em ${dBR(d)}.</div>`;
+  else h += `<div class="card">
+    <h2>Lançamentos do dia ${dBR(d)}</h2>
+    <div class="muted">Na ordem dos currais. No Multbovinos: Trato → kg de MO por curral; Leitura de cocho → nota da sobra deste trato.</div>
+    <div class="btns noprint">
+      <button class="btn" onclick="copiar('kg')">Copiar kg (um por linha)</button>
+      <button class="btn" onclick="copiar('nota')">Copiar notas de sobra</button>
+      <button class="btn" onclick="copiar('tudo')">Copiar tabela</button>
+      <button class="btn" onclick="window.print()">Imprimir</button>
+      <button class="btn" onclick="limpar()">Desmarcar tudo</button>
+    </div>
+    <div class="tw"><table><thead><tr>
+      <th class="e noprint">Lançado</th><th class="e">Curral</th><th class="e">Dieta</th><th>Cab.</th><th>Trato (kg MO)</th><th>Nº tratos</th><th class="e">Horário</th><th class="e">Tratador</th><th>Sobra (nota)</th>
+    </tr></thead><tbody>` +
+    LINHAS.map((o, i) => `<tr class="${m[o.curral] ? 'ok' : ''}" id="r${i}">
+      <td class="e noprint"><input type="checkbox" data-c="${esc(o.curral)}" data-i="${i}" ${m[o.curral] ? 'checked' : ''}></td>
+      <td class="e"><b>${esc(o.curral)}</b><div class="muted">${o.entrada ? 'entrada ' + dBR(o.entrada) : ''}</div></td>
+      <td class="e">${esc(o.dieta)}</td><td>${nf(o.cab)}</td>
+      <td class="big">${nf(o.kg)}</td><td>${o.nTratos || '–'}</td>
+      <td class="e">${esc(o.horas) || '–'}</td><td class="e">${esc(o.tratadores) || '–'}</td>
+      <td>${o.nota == null ? '<span class="tag x">–</span>' : `<span class="tag ${reco(o.nota)[0]}">${nf(o.nota, 1)}</span>`}</td></tr>`).join('') +
+    `</tbody><tfoot><tr><td class="noprint"></td><td class="e">TOTAL</td><td></td><td>${nf(tot.cab)}</td><td class="big">${nf(tot.kg)}</td><td colspan="4"></td></tr></tfoot></table></div></div>`;
+  $('main').innerHTML = h;
+  document.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => {
+    const mm = marcados(d); if (cb.checked) mm[cb.dataset.c] = 1; else delete mm[cb.dataset.c];
+    salvarMarcados(d, mm); $('r' + cb.dataset.i).className = cb.checked ? 'ok' : ''; contar();
+  });
+  contar();
+}
+function contar() { const e = $('kLanc'); if (e) e.textContent = Object.keys(marcados(DATA)).filter(c => LINHAS.some(o => o.curral === c)).length + ' / ' + LINHAS.length; }
+function limpar() { salvarMarcados(DATA, {}); carregar(); }
+function copiar(tipo) {
+  const br = v => v == null ? '' : String(v).replace('.', ',');
+  let t;
+  if (tipo === 'kg') t = LINHAS.map(o => o.kg).join('\n');
+  else if (tipo === 'nota') t = LINHAS.map(o => br(o.nota)).join('\n');
+  else t = ['Curral\tDieta\tCabeças\tTrato kg MO\tNº tratos\tHorário\tTratador\tSobra'].concat(
+    LINHAS.map(o => [o.curral, o.dieta, o.cab, o.kg, o.nTratos, o.horas, o.tratadores, br(o.nota)].join('\t'))).join('\n');
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copiado!'), () => {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copiado!');
+  });
+}
+(function () {
+  const q = new URLSearchParams(location.search).get('data');
+  $('fData').value = q || addDia(new Date().toLocaleDateString('sv-SE'), -1);
+  $('fData').onchange = carregar; $('bAtual').onclick = () => { DASH = null; carregar(); };
+  carregar();
+})();
+</script>
+</body>
+</html>
