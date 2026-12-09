@@ -50,6 +50,7 @@ tr.sel{background:var(--verde-cl)!important}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;font-weight:700}
 .tag.a{background:var(--azul-cl);color:var(--azul)} .tag.m{background:var(--verde-cl);color:var(--verde)}
 .tag.d{background:var(--verm-cl);color:var(--verm)} .tag.x{background:#eeece4;color:var(--sub)}
+.tag.w{background:var(--amar-cl);color:var(--amar)}
 .tag.enc{background:#eeece4;color:var(--sub)} .tag.atv{background:var(--verde-cl);color:var(--verde)}
 .lotebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 select{font:inherit;padding:8px 10px;border-radius:10px;border:2px solid var(--linha);background:#fff;min-width:260px}
@@ -113,6 +114,26 @@ section{margin-bottom:22px}
   <section>
     <div class="card"><h2>Kg por ingrediente por dia <span class="muted">· a partir das cargas lançadas no app</span></h2>
       <div class="cv" id="cvIng"><canvas id="gIng"></canvas></div></div>
+  </section>
+
+  <div class="sectit">Precisão de carregamento</div>
+  <section>
+    <div class="lotebar">
+      <select id="fPer" style="min-width:170px"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select>
+      <span class="muted">até o dia escolhido lá em cima · compara cada carga com a fórmula da dieta (aba Dietas) · tolerância ±5%</span>
+    </div>
+    <div id="pVazio" class="card carreg" style="display:none;padding:40px">Ainda não há cargas com ingredientes neste período.</div>
+    <div id="pConteudo">
+      <div class="grid kpis" id="pKpis"></div>
+      <div class="grid graf">
+        <div class="card"><h2>Por ingrediente</h2><div class="tw"><table id="pIng"></table></div>
+          <p class="muted" style="margin:8px 0 0">Desvio = quanto o kg real ficou acima (+) ou abaixo (−) do que a fórmula pedia para o total daquela carga, em média.</p></div>
+        <div class="card"><h2>Por tratador</h2><div class="tw"><table id="pTrat"></table></div>
+          <p class="muted" style="margin:8px 0 0">"Fora da fórmula" = parte da carga que foi para o ingrediente errado. "Total × previsto" só conta as cargas em que o tratador informou quanto ia produzir.</p></div>
+      </div>
+      <div class="card"><h2>Cargas do período <span class="muted">· maiores desvios primeiro</span></h2>
+        <div class="tw" style="max-height:440px;overflow:auto"><table id="pCar"></table></div></div>
+    </div>
   </section>
   </div>
 </main>
@@ -211,6 +232,7 @@ function render() {
   renderTotal(dia);
   renderLote();
   renderIng();
+  renderPrec();
 }
 
 function renderTabela(doDia, dia) {
@@ -296,6 +318,62 @@ function renderIng() {
     data: dias.map(d => D.cargas.filter(c => c[0] === d && c[2] === ing).reduce((s, c) => s + c[3], 0)) })) },
     options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: 'kg' } } } } });
 }
+
+/* ======== precisão de carregamento ======== */
+const sinal = v => v == null || isNaN(v) ? '–' : (v > 0 ? '+' : '') + (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+const tagFora = v => v == null ? '<span class="tag x">–</span>' : `<span class="tag ${v <= 0.05 ? 'm' : v <= 0.1 ? 'w' : 'd'}">${pct(v, 1)}</span>`;
+const tagDesv = (v, lim = 0.05) => v == null ? '<span class="tag x">–</span>' : `<span class="tag ${Math.abs(v) <= lim ? 'm' : Math.abs(v) <= 2 * lim ? 'w' : 'd'}">${sinal(v)}</span>`;
+function analisarCarga(c) {
+  const [id, data, hora, vagao, dieta, trat, prev, totS, ing] = c;
+  const cfg = ((D.dietasPct || {})[dieta] || []).filter(i => i.pct != null);
+  const soma = cfg.reduce((s, i) => s + i.pct, 0);
+  const total = totS || Object.values(ing).reduce((s, v) => s + v, 0);
+  if (!soma || !(total > 0)) return null;
+  const itens = cfg.map(i => {
+    const real = ing[i.nome] || 0, esp = total * i.pct / soma, ref = prev ? prev * i.pct / soma : null;
+    return { nome: i.nome, pct: i.pct / soma, real, esp, ref, err: esp ? (real - esp) / esp : null };
+  });
+  const fora = itens.reduce((s, i) => s + Math.abs(i.real - i.esp), 0) / 2 / total;
+  const pior = itens.reduce((p, i) => i.err != null && (!p || Math.abs(i.err) > Math.abs(p.err)) ? i : p, null);
+  const desvTot = prev ? (total - prev) / prev : null;
+  const ok = fora <= 0.05 && (desvTot == null || Math.abs(desvTot) <= 0.05);
+  return { id, data, hora, vagao, dieta, trat: trat || '—', prev, total, itens, fora, pior, desvTot, ok };
+}
+function renderPrec() {
+  const fim = $('fData').value || D.hoje, ini = addDia(fim, -(Number($('fPer').value) - 1));
+  const cs = (D.cargasDet || []).filter(c => c[1] >= ini && c[1] <= fim).map(analisarCarga).filter(Boolean);
+  $('pVazio').style.display = cs.length ? 'none' : ''; $('pConteudo').style.display = cs.length ? '' : 'none';
+  if (!cs.length) return;
+  const kgTot = cs.reduce((s, c) => s + c.total, 0);
+  const foraMed = cs.reduce((s, c) => s + c.fora * c.total, 0) / kgTot;
+  const comPrev = cs.filter(c => c.desvTot != null);
+  const totMed = comPrev.length ? comPrev.reduce((s, c) => s + Math.abs(c.desvTot), 0) / comPrev.length : null;
+  // por ingrediente (dieta + ingrediente)
+  const pi = {};
+  cs.forEach(c => c.itens.forEach(i => {
+    const k = c.dieta + '|' + i.nome, o = pi[k] || (pi[k] = { dieta: c.dieta, nome: i.nome, pct: i.pct, n: 0, real: 0, esp: 0, abs: 0, tot: 0 });
+    o.n++; o.real += i.real; o.esp += i.esp; o.tot += c.total; o.abs += Math.abs(i.err || 0);
+  }));
+  const ings = Object.values(pi).sort((a, b) => a.dieta < b.dieta ? -1 : a.dieta > b.dieta ? 1 : b.pct - a.pct);
+  const piorIng = ings.reduce((p, o) => !p || o.abs / o.n > p.abs / p.n ? o : p, null);
+  $('pKpis').innerHTML = kpi('Cargas analisadas', nf(cs.length), nf(kgTot) + ' kg carregados')
+    + kpi('Fora da fórmula', pct(foraMed, 1), 'parte da carga no ingrediente errado')
+    + kpi('Cargas na tolerância', pct(cs.filter(c => c.ok).length / cs.length, 0), 'mistura e total dentro de ±5%')
+    + kpi('Total × previsto', totMed == null ? '–' : pct(totMed, 1), comPrev.length ? 'desvio médio em ' + comPrev.length + ' cargas com previsto' : 'nenhuma carga com total previsto')
+    + kpi('Ingrediente mais difícil', piorIng ? piorIng.nome : '–', piorIng ? piorIng.dieta + ' · erro médio ' + pct(piorIng.abs / piorIng.n, 1) : '');
+  $('pIng').innerHTML = '<thead><tr><th class="e">Dieta</th><th class="e">Ingrediente</th><th>Cargas</th><th>% fórmula</th><th>% real</th><th>Kg fórmula</th><th>Kg real</th><th>Desvio</th><th>Erro médio</th></tr></thead><tbody>'
+    + ings.map(o => `<tr><td class="e">${o.dieta}</td><td class="e">${o.nome}</td><td>${o.n}</td><td>${pct(o.pct, 1)}</td><td>${pct(o.real / o.tot, 1)}</td><td>${nf(o.esp)}</td><td>${nf(o.real)}</td><td>${tagDesv(o.esp ? (o.real - o.esp) / o.esp : null)}</td><td>${pct(o.abs / o.n, 1)}</td></tr>`).join('') + '</tbody>';
+  const pt = {};
+  cs.forEach(c => { const o = pt[c.trat] || (pt[c.trat] = { nome: c.trat, n: 0, kg: 0, fora: 0, ok: 0, nt: 0, tot: 0 });
+    o.n++; o.kg += c.total; o.fora += c.fora * c.total; if (c.ok) o.ok++; if (c.desvTot != null) { o.nt++; o.tot += Math.abs(c.desvTot); } });
+  $('pTrat').innerHTML = '<thead><tr><th class="e">Tratador</th><th>Cargas</th><th>Kg</th><th>Fora da fórmula</th><th>Total × previsto</th><th>Na tolerância</th></tr></thead><tbody>'
+    + Object.values(pt).sort((a, b) => b.n - a.n).map(o => `<tr><td class="e">${o.nome}</td><td>${o.n}</td><td>${nf(o.kg)}</td><td>${tagFora(o.fora / o.kg)}</td><td>${o.nt ? pct(o.tot / o.nt, 1) : '–'}</td><td>${pct(o.ok / o.n, 0)}</td></tr>`).join('') + '</tbody>';
+  const lista = cs.slice().sort((a, b) => (b.fora + Math.abs(b.desvTot || 0)) - (a.fora + Math.abs(a.desvTot || 0)));
+  $('pCar').innerHTML = '<thead><tr><th class="e">Data</th><th class="e">Vagão</th><th class="e">Dieta</th><th class="e">Tratador</th><th>Previsto</th><th>Carregado</th><th>Total × previsto</th><th>Fora da fórmula</th><th class="e">Maior desvio</th></tr></thead><tbody>'
+    + lista.map(c => `<tr><td class="e">${dBR(c.data)} ${c.hora}</td><td class="e">V${c.vagao}</td><td class="e">${c.dieta}</td><td class="e">${c.trat}</td><td>${c.prev ? nf(c.prev) : '–'}</td><td>${nf(c.total)}</td><td>${tagDesv(c.desvTot)}</td><td>${tagFora(c.fora)}</td>
+      <td class="e">${c.pior ? `${c.pior.nome} ${sinal(c.pior.err)} <span class="muted">(${nf(c.pior.real)} de ${nf(c.pior.esp)} kg)</span>` : '–'}</td></tr>`).join('') + '</tbody>';
+}
+$('fPer').onchange = () => renderPrec();
 
 function baixarCSV() {
   const l = lotes[loteSel]; if (!l) return;
