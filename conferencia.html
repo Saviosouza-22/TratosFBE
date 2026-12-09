@@ -52,8 +52,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--verde)}
   <h1>Conferência para o Multbovinos<small>Fazenda Boa Esperança · tratos e leitura de cocho do dia</small></h1>
   <label style="font-size:13px">Trato do dia <input type="date" id="fData"></label>
   <button id="bAtual">Atualizar</button>
-  <a href="dashboard.html">Painel</a>
-  <a href="./">Abrir app</a>
+  <a href="dashboard.html" data-ir="dashboard.html" data-tit="Painel do confinamento">Painel</a>
+  <a href="./" data-app>Abrir app</a>
 </header>
 <main id="main"><div class="carreg">Carregando…</div></main>
 <div class="toast" id="toast"></div>
@@ -170,5 +170,6 @@ function copiar(tipo) {
   carregar();
 })();
 </script>
+<script>if(window.top!==window){document.querySelectorAll('[data-app]').forEach(a=>a.remove());document.querySelectorAll('[data-ir]').forEach(a=>a.onclick=e=>{try{if(window.top.abrirRel){e.preventDefault();window.top.abrirRel(a.dataset.ir,a.dataset.tit);}}catch(_){}});}</script>
 </body>
 </html>

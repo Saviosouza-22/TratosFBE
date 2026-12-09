@@ -70,8 +70,8 @@ section{margin-bottom:22px}
   <label style="font-size:13px">Dia <input type="date" id="fData"></label>
   <button id="bAtual">Atualizar</button>
   <span class="xls"><button id="bXls" title="Planilha CONFINAMENTO_FBE completa, atualizada com o app">Baixar planilha Excel</button><input type="file" id="fModelo" accept=".xlsx" hidden></span>
-  <a href="conferencia.html">Multbovinos</a>
-  <a href="./">Abrir app</a>
+  <a href="conferencia.html" data-ir="conferencia.html" data-tit="Conferência Multbovinos">Multbovinos</a>
+  <a href="./" data-app>Abrir app</a>
 </header>
 <main>
   <div id="erro" class="erro" style="display:none"></div>
@@ -355,5 +355,6 @@ $('bAtual').onclick = () => { $('carreg').style.display = ''; $('conteudo').styl
 $('bCsv').onclick = baixarCSV;
 carregar();
 </script>
+<script>if(window.top!==window){document.querySelectorAll('[data-app]').forEach(a=>a.remove());document.querySelectorAll('[data-ir]').forEach(a=>a.onclick=e=>{try{if(window.top.abrirRel){e.preventDefault();window.top.abrirRel(a.dataset.ir,a.dataset.tit);}}catch(_){}});}</script>
 </body>
 </html>
