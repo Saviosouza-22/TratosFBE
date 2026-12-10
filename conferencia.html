@@ -44,6 +44,10 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--verde)}
 .aviso{background:var(--amar-cl);color:var(--amar);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 .carreg{text-align:center;padding:60px 10px;color:var(--sub)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;display:none}
+.ingGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}
+.ingCx{border:1px solid var(--linha);border-radius:12px;padding:10px 12px}
+.ingTop{display:flex;align-items:center;gap:8px;margin-bottom:4px}.ingTop b{font-size:17px;flex:1}.ingTop .btn{padding:5px 10px;font-size:13px}
+td.fora{color:var(--verm);font-weight:700}
 @media print{header,.btns,.noprint{display:none}body{background:#fff}.card{padding:0}}
 </style>
 </head>
@@ -157,12 +161,54 @@ function montar(d, dash, dia) {
       <td class="e">${esc(o.horas) || '–'}</td><td class="e">${esc(o.tratadores) || '–'}</td>
       <td>${o.nota == null ? '<span class="tag x">–</span>' : `<span class="tag ${reco(o.nota)[0]}">${nf(o.nota, 1)}</span>`}</td></tr>`).join('') +
     `</tbody><tfoot><tr><td class="noprint"></td><td class="e">TOTAL</td><td></td><td>${nf(tot.cab)}</td><td class="big">${nf(tot.kg)}</td><td colspan="4"></td></tr></tfoot></table></div></div>`;
+  h += ingredientesHtml(d, dia, porDieta);
   $('main').innerHTML = h;
   document.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => {
     const mm = marcados(d); if (cb.checked) mm[cb.dataset.c] = 1; else delete mm[cb.dataset.c];
     salvarMarcados(d, mm); $('r' + cb.dataset.i).className = cb.checked ? 'ok' : ''; contar();
   });
   contar();
+}
+/* ingredientes carregados no vagão, somados por dieta */
+let ING = {};
+function ingredientesHtml(d, dia, porDieta) {
+  const cfg = dia.dietasCfg || {}, cargas = (dia.cargasDia || []).filter(c => !c.excluido);
+  const dietas = [...new Set(Object.keys(porDieta).concat(cargas.map(c => c.dieta)).filter(Boolean))];
+  ING = {};
+  if (!dietas.length) return '';
+  let h = `<div class="card"><h2>Ingredientes carregados no vagão — ${dBR(d)}</h2>
+    <div class="muted">Soma das cargas lançadas no app, por dieta. No Multbovinos: Fornecimento/estoque → kg de cada ingrediente usado na dieta.</div>
+    <div class="ingGrid">`;
+  dietas.forEach(dt => {
+    const cs = cargas.filter(c => c.dieta === dt), ref = cfg[dt] || [];
+    const tot = {}; ref.forEach(i => tot[i.nome] = 0);
+    cs.forEach(c => Object.entries(c.ingredientes || {}).forEach(([k, v]) => tot[k] = (tot[k] || 0) + (Number(v) || 0)));
+    const carregado = Object.values(tot).reduce((a, b) => a + b, 0);
+    const distrib = porDieta[dt] || 0, somaPct = ref.reduce((a, i) => a + (Number(i.pct) || 0), 0);
+    const pctPrev = n => { const i = ref.find(x => x.nome === n); return i && i.pct != null && somaPct ? i.pct / somaPct * 100 : null; };
+    const real = cs.length > 0;
+    const linhas = Object.keys(tot).map(n => ({ nome: n, kg: real ? tot[n] : (pctPrev(n) != null ? Math.round(distrib * pctPrev(n) / 100) : null), pct: real && carregado ? tot[n] / carregado * 100 : null, prev: pctPrev(n) }));
+    ING[dt] = { real, linhas };
+    const totKg = linhas.reduce((a, l) => a + (l.kg || 0), 0);
+    h += `<div class="ingCx"><div class="ingTop"><b>${esc(dt)}</b>
+      ${real ? `<span class="tag m">${cs.length} carga${cs.length > 1 ? 's' : ''}</span>` : '<span class="tag x">sem carga lançada — estimado</span>'}
+      <button class="btn noprint" onclick="copiarIng('${esc(dt)}')">Copiar</button></div>
+      <table><thead><tr><th class="e">Ingrediente</th><th>${real ? 'Carregado (kg)' : 'Estimado (kg)'}</th>${real ? '<th>% real</th>' : ''}<th>% previsto</th></tr></thead><tbody>` +
+      linhas.map(l => { const dif = l.pct != null && l.prev != null ? l.pct - l.prev : null;
+        return `<tr><td class="e">${esc(l.nome)}</td><td class="big">${nf(l.kg)}</td>${real ? `<td${dif != null && Math.abs(dif) > 2 ? ' class="fora"' : ''}>${nf(l.pct, 1)}%</td>` : ''}<td>${l.prev == null ? '–' : nf(l.prev, 1) + '%'}</td></tr>`; }).join('') +
+      `</tbody><tfoot><tr><td class="e">TOTAL</td><td class="big">${nf(totKg)}</td>${real ? '<td></td>' : ''}<td></td></tr></tfoot></table>
+      <div class="muted">${real
+        ? `Distribuído nos currais: ${nf(distrib)} kg${carregado ? ` · diferença ${carregado - distrib >= 0 ? '+' : ''}${nf(carregado - distrib)} kg (sobra no vagão, descarte ou carga do dia anterior)` : ''}.<br>` + cs.map(c => `${c.hora} V${esc(c.vagao)} ${nf(c.total)} kg${c.tratador ? ' · ' + esc(c.tratador) : ''}`).join(' · ')
+        : `Nenhuma carga desta dieta lançada no app neste dia. Valores calculados pelos ${nf(distrib)} kg distribuídos × % da dieta.`}</div></div>`;
+  });
+  return h + '</div></div>';
+}
+function copiarIng(dt) {
+  const x = ING[dt]; if (!x) return;
+  const t = x.linhas.map(l => l.nome + '\t' + (l.kg == null ? '' : Math.round(l.kg))).join('\n');
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copiado!'), () => {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copiado!');
+  });
 }
 function contar() { const e = $('kLanc'); if (e) e.textContent = Object.keys(marcados(DATA)).filter(c => LINHAS.some(o => o.curral === c)).length + ' / ' + LINHAS.length; }
 function limpar() { salvarMarcados(DATA, {}); carregar(); }
