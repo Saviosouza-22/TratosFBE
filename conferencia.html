@@ -59,6 +59,20 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--verde)}
 <div class="toast" id="toast"></div>
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbzIQcO6sjccJLRKN2TMwNHrM6T8niQLBtSlMPrPESr_X6V-eejJD2MKIavO4uLPecUH/exec';
+
+/* acesso: usa o código de acesso (ou do gerente) gravado pelo app neste aparelho */
+const COD = () => { try { return localStorage.getItem('tratosfbe_codigo') || localStorage.getItem('tratosfbe_gerente') || ''; } catch (e) { return ''; } };
+let pedindoCod = null;
+async function api(params) {
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({}, params, { codigo: COD() })), redirect: 'follow' });
+  const j = await r.json();
+  if (j.ok === false && j.codigo) {
+    if (!pedindoCod) pedindoCod = Promise.resolve(window.prompt((j.erro || 'Código de acesso') + '\nDigite o código de acesso do app Tratos FBE:'));
+    const c = await pedindoCod; setTimeout(() => { pedindoCod = null; }, 0);
+    if (c && c.trim()) { try { localStorage.setItem('tratosfbe_codigo', c.trim()); } catch (e) {} return api(params); }
+  }
+  return j;
+}
 const $ = id => document.getElementById(id);
 const dBR = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '–';
 const addDia = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
@@ -77,8 +91,8 @@ async function carregar() {
   $('main').innerHTML = '<div class="carreg">Carregando…</div>';
   try {
     const [dash, dia] = await Promise.all([
-      DASH ? Promise.resolve(DASH) : fetch(API + '?action=dashboard').then(r => r.json()),
-      fetch(API + '?action=dia&data=' + d).then(r => r.json())
+      DASH ? Promise.resolve(DASH) : api({ action: 'dashboard' }),
+      api({ action: 'dia', data: d })
     ]);
     if (!dash.ok && dash.ok !== undefined) throw new Error(dash.erro || 'erro no painel');
     if (dia.ok === false) throw new Error(dia.erro || 'erro no dia');

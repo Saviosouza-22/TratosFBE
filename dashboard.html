@@ -139,6 +139,20 @@ section{margin-bottom:22px}
 </main>
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbzIQcO6sjccJLRKN2TMwNHrM6T8niQLBtSlMPrPESr_X6V-eejJD2MKIavO4uLPecUH/exec';
+
+/* acesso: usa o código de acesso (ou do gerente) gravado pelo app neste aparelho */
+const COD = () => { try { return localStorage.getItem('tratosfbe_codigo') || localStorage.getItem('tratosfbe_gerente') || ''; } catch (e) { return ''; } };
+let pedindoCod = null;
+async function api(params) {
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({}, params, { codigo: COD() })), redirect: 'follow' });
+  const j = await r.json();
+  if (j.ok === false && j.codigo) {
+    if (!pedindoCod) pedindoCod = Promise.resolve(window.prompt((j.erro || 'Código de acesso') + '\nDigite o código de acesso do app Tratos FBE:'));
+    const c = await pedindoCod; setTimeout(() => { pedindoCod = null; }, 0);
+    if (c && c.trim()) { try { localStorage.setItem('tratosfbe_codigo', c.trim()); } catch (e) {} return api(params); }
+  }
+  return j;
+}
 const $ = id => document.getElementById(id);
 const nf = (v, d = 0) => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (v, d = 2) => v == null || isNaN(v) ? '–' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%';
@@ -153,8 +167,7 @@ let D = null, linhas = [], lotes = {}, graficos = {}, ordem = { col: 'ordem', as
 async function carregar() {
   $('erro').style.display = 'none';
   try {
-    const r = await fetch(API + '?action=dashboard');
-    const j = await r.json();
+    const j = await api({ action: 'dashboard' });
     if (!j.ok) throw new Error(j.erro || 'Erro no servidor');
     D = j; preparar();
     if (!$('fData').value) $('fData').value = D.hist.some(x => x[0] === addDia(D.hoje, -1)) ? addDia(D.hoje, -1) : D.hoje;
@@ -409,7 +422,7 @@ async function gerarExcel() {
       const out = [];
       for (const d of datas) {
         bt.textContent = 'Buscando ' + dBR(d) + '…';
-        const j = await (await fetch(API + '?action=dia&data=' + d)).json();
+        const j = await api({ action: 'dia', data: d });
         if (j.ok === false) throw new Error(j.erro || 'erro ao buscar ' + d);
         out.push({ data: d, cargas: j.cargasDia || [],
           currais: j.currais.map(c => ({ curral: c.curral, dieta: c.dieta, cab: c.cab, lancamentos: (c.lancamentos || []).map(l => ({ kg: l.kg, hora: l.hora })) })) });
